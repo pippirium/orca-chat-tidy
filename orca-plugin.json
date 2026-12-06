@@ -1,0 +1,80 @@
+{
+  "manifestVersion": 2,
+  "id": "chat-tidy",
+  "name": "Chat Tidy",
+  "version": "0.3.0",
+  "description": "Hides finished bot chats from the sidebar, judged from what Orca records: not the selected tab, idle, no running worker, no open item, and quiet for long enough.",
+  "engines": {
+    "orca": ">=1.4.284"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    { "kind": "storage:own" },
+    { "kind": "settings:own" },
+    { "kind": "notifications:show" }
+  ],
+  "contributes": {
+    "statusBarItems": [
+      {
+        "id": "status",
+        "text": "Chat Tidy",
+        "icon": "bot",
+        "tooltip": "Chat Tidy hides finished bot chats"
+      }
+    ],
+    "settings": [
+      {
+        "key": "enabled",
+        "title": "Enabled",
+        "description": "Sweep bot chats and hide the finished ones.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "dryRun",
+        "title": "Dry run",
+        "description": "Only log what would be hidden or shown again (orca plugin logs), and show the count in the status bar. Turn off to change the sidebar.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "waitMinutes",
+        "title": "Wait for a read chat with closed items (minutes)",
+        "description": "A finished chat you have read, whose items are all done or canceled, is hidden once it has been idle this long.",
+        "type": "integer",
+        "default": 60,
+        "minimum": 0,
+        "maximum": 10080
+      },
+      {
+        "key": "longWaitHours",
+        "title": "Wait for an unread chat or one with no items (hours)",
+        "description": "A finished chat that is unread, or never had an item, is hidden once it has been idle this long.",
+        "type": "integer",
+        "default": 24,
+        "minimum": 0,
+        "maximum": 720
+      },
+      {
+        "key": "excludedBots",
+        "title": "Bots to leave alone",
+        "description": "Bot names, separated by commas. Their chats are never hidden.",
+        "type": "string",
+        "default": "",
+        "maxLength": 2000,
+        "placeholder": "papers, sonnet"
+      },
+      {
+        "key": "sweepSeconds",
+        "title": "Sweep interval (seconds)",
+        "description": "How often the chats are checked.",
+        "type": "integer",
+        "default": 120,
+        "minimum": 30,
+        "maximum": 3600
+      }
+    ]
+  }
+}

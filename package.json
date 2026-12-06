@@ -1,0 +1,19 @@
+{
+  "name": "chat-tidy",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "node node_modules/typescript/bin/tsc -p .",
+    "dry-run": "node scripts/dry-run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "5.9.3"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pippirium/orca-chat-tidy.git"
+  }
+}
