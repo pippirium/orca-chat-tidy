@@ -4,6 +4,7 @@
   "name": "Chat Tidy",
   "version": "0.3.0",
   "description": "Hides finished bot chats from the sidebar, judged from what Orca records: not the selected tab, idle, no running worker, no open item, and quiet for long enough.",
+  "license": "Apache-2.0",
   "engines": {
     "orca": ">=1.4.284"
   },
@@ -11,9 +12,15 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "capabilities": [
-    { "kind": "storage:own" },
-    { "kind": "settings:own" },
-    { "kind": "notifications:show" }
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "notifications:show"
+    }
   ],
   "contributes": {
     "statusBarItems": [
