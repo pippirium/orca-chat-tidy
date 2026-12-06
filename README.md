@@ -1,102 +1,102 @@
 # Chat Tidy
 
-終わった bot のチャットを、Orca のサイドバーから自動で隠すプラグインです。
+An Orca plugin that automatically hides finished bot chats from the sidebar.
 
-- 隠すのはサイドバーの行だけです。チャットを削除も終了もしません。隠れたチャットも履歴を持ったまま残り、メールも受け取ります。
-- 隠れたチャットに動きがあれば、自動で行を戻します。
-- 終わったかどうかは、Orca が記録している状態だけで決めます。題名の印も bot のルールも使いません。AI モデルも呼びません。
+- Only the sidebar row is hidden. Chats are never deleted or closed. Hidden chats keep their history and still receive mail.
+- If a hidden chat becomes active again, its row is restored automatically.
+- "Finished" is judged only from what Orca records. No title markers, no bot rules, no AI model calls.
 
-個人が自分の Mac 用に作った、非公式のプラグインです。Orca（stably.ai）の公式プラグインではなく、Orca の公式カタログにも載っていません。Orca が公開していない内部 RPC（Orca のアプリ内部の呼び出し）を使うので、Orca を更新すると動かなくなることがあります。確かめた Orca は 1.4.284 だけです。macOS だけに対応します。
+This is an unofficial plugin built for the author's own Mac. It is not an official Orca (stably.ai) plugin and is not listed in Orca's official catalog. It uses internal RPCs (calls inside Orca's app) that Orca does not publish, so an Orca update can break it. Orca 1.4.284 is the only verified version. macOS only.
 
-## いつ隠れるか
+## When a chat gets hidden
 
-Chat Tidy は既定で 2 分ごとに、すべての bot のチャットを見回ります。サイドバーに行が出ているチャットのうち、次の 2 つがそろったものの行を隠します。
+By default, Chat Tidy sweeps all bot chats every 2 minutes. Among chats with a visible sidebar row, it hides the ones that meet both of these:
 
-1. bot がもう何もしていない。エージェントが返信中でも対応待ちでもなく、そのチャットから動かしている worker がなく、終わっていない item もない。
-2. 最後の動きから、下の待ち時間がたった。
+1. The bot is no longer doing anything. The agent is not replying or waiting for you, no worker is running from the chat, and no item is still open.
+2. The wait time below has passed since the last activity.
 
-item は bot が持つ作業項目です（`orca bot item list --bot <名前>`）。終わった item とは、状態が done か canceled のものです。
+An item is a work item a bot holds (`orca bot item list --bot <name>`). A finished item is one whose state is done or canceled.
 
-| チャット | 待ち時間（既定） |
+| Chat | Wait time (default) |
 | --- | --- |
-| 既読で、item があり、すべて終わっている | 60 分 |
-| 未読、または item が 1 つもない | 24 時間 |
+| Read, has items, all finished | 60 minutes |
+| Unread, or has no items at all | 24 hours |
 
-既読か未読か、最後の動きがいつかは、Orca がチャットごとに記録している値です。待ち時間は設定で変えられます。
+Read/unread state and the time of last activity are values Orca records per chat. The wait times can be changed in settings.
 
-例です。bot の名前と題名は架空です。
+Examples. Bot names and titles are fictional.
 
-| チャット | どうなるか |
+| Chat | What happens |
 | --- | --- |
-| `writer` の「ビルドを直す」。item 2 つが done で、既読 | 最後の動きから 60 分たった後の見回りで、行が消えます。 |
-| `scout` が自分で始めた「週次の調査」。item はなく、未読のまま | 24 時間たった後の見回りで消えます。 |
-| `writer` の「設計を見直す」。item が 1 つ開いたまま | 何日たっても消えません。 |
+| `writer`'s "Fix the build". 2 items are done, read | The row disappears on the first sweep 60 minutes after the last activity. |
+| A "weekly research" chat `scout` started on its own. No items, still unread | Disappears on the first sweep after 24 hours. |
+| `writer`'s "Rethink the design". 1 item still open | Never hidden, no matter how many days pass. |
 
-## 隠さないもの
+## What is never hidden
 
-次のチャットは、どれだけ時間がたっても隠しません。
+The following chats are never hidden, no matter how much time passes.
 
-- 選択中のタブのチャット。各ワークスペースでいま前に出ているタブで、分割していればタブグループごとに 1 つずつあります。選択を外すと、次の見回りから上の条件で判断します。
-- Home Chat。
-- 設定 `excludedBots` に名前を入れた bot のチャット。
-- Orca が closed と記録しているチャット。
-- bot ではないチャット。
+- The chat of the selected tab. This is the foreground tab in each workspace — one per tab group when split. Once you deselect it, later sweeps judge it by the conditions above.
+- Home Chat.
+- Chats of bots named in the `excludedBots` setting.
+- Chats Orca records as closed.
+- Chats that are not bot chats.
 
-## 隠れたチャットの行方と戻り方
+## Where hidden chats go, and how they come back
 
-- 消えるのはサイドバーの行だけです。チャットは Orca に残り、`orca bot chats --bot <名前>` の一覧にも出ます。
-- 隠れた後に動きがあれば、次の見回りで行を戻します。たとえば、メールが届いてエージェントが返信したときです。戻るまで、既定で最大 2 分かかります。
-- すぐ見たいときは、Orca の画面で手で開き直します。開き直したチャットは、新しい動きがあるまで隠しません。
-- Chat Tidy が隠していないチャットは戻しません。
+- Only the sidebar row disappears. The chat stays in Orca and still appears in `orca bot chats --bot <name>`.
+- If there is activity after hiding, the next sweep restores the row — for example, when mail arrives and the agent replies. Restoration can take up to 2 minutes by default.
+- If you want to see a chat right away, reopen it by hand in Orca's UI. A chat you reopen is not hidden again until there is new activity.
+- Chats Chat Tidy did not hide are never restored by it.
 
-## 止めるには
+## How to stop it
 
-Orca の Settings → Plugins → Chat Tidy で、設定 `Enabled` を OFF にします。すぐに反映し、それからはサイドバーを変えません。隠したチャットは戻らないので、必要なものは手で開き直します。
+In Orca's Settings → Plugins → Chat Tidy, turn the `Enabled` setting OFF. It applies immediately, and the sidebar is left alone from then on. Hidden chats are not restored, so reopen the ones you need by hand.
 
-何が隠れるかを見るだけにしたいときは、代わりに `Dry run` を ON にします。ほかの止め方は「更新する、入れ直す、外す」の節にあります。
+If you only want to see what would be hidden, turn `Dry run` ON instead. Other ways of stopping are in the "Updating, reinstalling, removing" section.
 
 ---
 
-ここから下は、使うときと調べるときのための詳しい説明です。
+Everything below is detailed documentation for using and investigating the plugin.
 
-## 動いているかを見る
+## Checking whether it is working
 
-### プラグインが動いているか
+### Whether the plugin is running
 
 ```sh
 orca plugin list
 ```
 
-次の行が出れば、プラグインの worker が動いています。プラグインの worker は、Chat Tidy のコードを動かす Orca の別プロセスです。
+The plugin worker is running if you see a line like this. The plugin worker is a separate Orca process that runs Chat Tidy's code.
 
 ```text
 pippirium.chat-tidy 0.3.0  running  trusted-worker
 ```
 
-`pippirium.chat-tidy` はプラグインのキーです。以下のコマンドは、このキーを使います。
+`pippirium.chat-tidy` is the plugin key. The commands below use this key.
 
-### ステータスバー
+### The status bar
 
-ステータスバーの Chat Tidy の項目に、直前の見回りの結果が出ます。
+The Chat Tidy status bar item shows the result of the latest sweep.
 
-| 表示 | 意味 |
+| Display | Meaning |
 | --- | --- |
-| `Chat Tidy` | 起動した直後で、まだ見回っていません。 |
-| `Chat Tidy: hid N` | 直前の見回りで N 件を隠しました。0 なら、見回りは動いていて、隠すものがなかったということです。ツールチップに、チャットの数、予定した操作の数、実行した操作の数が出ます。 |
-| `Chat Tidy: dry run, N to hide` | Dry run が ON です。いま隠すなら N 件です。サイドバーは変えていません。 |
-| `Chat Tidy: off` | `enabled` が OFF です。 |
-| `Chat Tidy: paused` | 隠す操作か戻す操作が失敗したので、停止しています。ツールチップに理由が出ます。停止は「壊れたときの動き」に書きました。 |
-| `Chat Tidy: read failed` | チャット、item、タブの一覧のどれかを読めなかったので、その見回りでは何も変えていません。次の見回りで読み直します。ツールチップにエラーが出ます。 |
-| `Chat Tidy: no CLI` | Orca の CLI が見つかりません。何も変えません。Dry run が OFF なら、通知も出します。 |
-| `Chat Tidy: error` | ほかの理由で見回りが失敗しました。ツールチップにエラーが出ます。 |
+| `Chat Tidy` | Just started; no sweep yet. |
+| `Chat Tidy: hid N` | The latest sweep hid N chats. 0 means the sweep ran and there was nothing to hide. The tooltip shows the number of chats, planned operations, and applied operations. |
+| `Chat Tidy: dry run, N to hide` | Dry run is ON. N chats would be hidden now. The sidebar is untouched. |
+| `Chat Tidy: off` | `enabled` is OFF. |
+| `Chat Tidy: paused` | A hide or restore operation failed, so hiding is paused. The tooltip shows the reason. See "Behavior when broken". |
+| `Chat Tidy: read failed` | The chats, items, or tabs list could not be read, so that sweep changed nothing. The next sweep retries the read. The tooltip shows the error. |
+| `Chat Tidy: no CLI` | Orca's CLI was not found. Nothing is changed. If dry run is OFF, a notification is also shown. |
+| `Chat Tidy: error` | The sweep failed for another reason. The tooltip shows the error. |
 
-### ログ
+### Logs
 
 ```sh
 orca plugin logs pippirium.chat-tidy
 ```
 
-出力の例です。題名と id は架空です。
+Example output. Titles and ids are fictional.
 
 ```text
 2026-12-03T07:50:43.770Z info using /Applications/Orca.app/Contents (found via PATH (/opt/homebrew/bin))
@@ -105,32 +105,32 @@ orca plugin logs pippirium.chat-tidy
 2026-12-03T07:50:44.832Z info sweep (apply): 57 chats, 2 planned, 2 applied
 ```
 
-| 行の形 | 意味 |
+| Line shape | Meaning |
 | --- | --- |
-| `using <フォルダ> (found via ...)` | プラグインの worker が起動し、Orca の CLI を見つけました。 |
-| `hide <bot> "<題名>" (<id>): finished: ...` | チャットを隠しました。`finished:` の後が理由です。書き方は「隠す条件の詳細」にあります。 |
-| `hide ...: finished again: ...` | 手で開き直したチャットに動きがあり、また条件を満たしたので隠しました。 |
-| `reveal ...: active since chat-tidy hid it` | 隠した後に動きがあったので、戻しました。 |
-| `forget ...` | closed になったチャットか、一覧から消えたチャットを、記録から外しました。行は戻しません。 |
-| `[dry-run] would ...` | Dry run の間に、するはずだった操作です。 |
-| `[paused] would ...` | 停止中に、するはずだった操作です。 |
-| `sweep (<mode>): N chats, N planned, N applied` | 見回り 1 回の要約です。mode は `apply`、`dry-run`、`paused` のどれかです。 |
-| `sweep skipped, could not read chats: ...` | 読み取りに失敗したので、その見回りでは何も変えていません。 |
-| `hiding paused: ...` | 停止した理由です。 |
-| `sweep failed: ...` | ほかの理由で見回りが失敗しました。 |
-| `status bar update failed: ...`、`notification failed: ...` | ステータスバーか通知を出せませんでした。見回りは続けます。 |
+| `using <folder> (found via ...)` | The plugin worker started and found Orca's CLI. |
+| `hide <bot> "<title>" (<id>): finished: ...` | A chat was hidden. What follows `finished:` is the reason. See "Hide conditions in detail" for the format. |
+| `hide ...: finished again: ...` | A chat you reopened had new activity and met the conditions again, so it was hidden again. |
+| `reveal ...: active since chat-tidy hid it` | There was activity after hiding, so the row was restored. |
+| `forget ...` | A chat that became closed or disappeared from the list was removed from the record. Its row is not restored. |
+| `[dry-run] would ...` | An operation that would have been performed during dry run. |
+| `[paused] would ...` | An operation that would have been performed while paused. |
+| `sweep (<mode>): N chats, N planned, N applied` | Summary of one sweep. Mode is one of `apply`, `dry-run`, `paused`. |
+| `sweep skipped, could not read chats: ...` | The read failed, so that sweep changed nothing. |
+| `hiding paused: ...` | The reason hiding paused. |
+| `sweep failed: ...` | The sweep failed for another reason. |
+| `status bar update failed: ...`, `notification failed: ...` | The status bar or notification could not be shown. Sweeping continues. |
 
-### 隠したチャットの記録
+### The record of hidden chats
 
-Chat Tidy が隠したチャットは、次のファイルの `hidden` に記録します。チャットの session id ごとに、隠した時刻をミリ秒で持ちます。Chat Tidy が保存する状態は、この記録だけです。
+Chats Chat Tidy has hidden are recorded in `hidden` in the following file. For each chat's session id, it holds the hiding time in milliseconds. This record is the only state Chat Tidy stores.
 
 ```text
 ~/Library/Application Support/orca/plugins-data/pippirium.chat-tidy/storage.json
 ```
 
-### いま見回ったら何をするか（dry-run スクリプト）
+### What a sweep would do right now (the dry-run script)
 
-`scripts/dry-run.ts` は、いま見回ったら何をするかを、何も変えずに表示します。プラグインを入れる前にも使えます。TypeScript のファイルをそのまま実行できる Node（Node 26 で確認）と、Orca の CLI が要ります。Orca のターミナルで実行するか、`orca` に PATH を通しておきます。
+`scripts/dry-run.ts` shows what a sweep would do right now, without changing anything. It can be used before installing the plugin. You need a Node that can run TypeScript files directly (verified with Node 26) and Orca's CLI. Run it in Orca's terminal, or put `orca` on PATH.
 
 ```sh
 git clone git@github.com:pippirium/orca-chat-tidy.git
@@ -138,22 +138,22 @@ cd orca-chat-tidy
 node scripts/dry-run.ts
 ```
 
-スクリプトはプラグインの設定を読まず、既定値で計算します。設定を変えているときは、同じ値をオプションで渡します。
+The script does not read the plugin settings; it computes with the defaults. If you have changed settings, pass the same values as options.
 
-| オプション | 意味 |
+| Option | Meaning |
 | --- | --- |
-| `--wait-minutes N` | `waitMinutes` の値です。 |
-| `--long-wait-hours N` | `longWaitHours` の値です。 |
-| `--exclude reviewer,writer` | `excludedBots` の値です。 |
-| `--storage <ファイル>` | Chat Tidy の記録ファイルです。渡すと、戻すチャットと記録から外すチャットも表示します。ファイルは読むだけで、書き込みません。 |
+| `--wait-minutes N` | The `waitMinutes` value. |
+| `--long-wait-hours N` | The `longWaitHours` value. |
+| `--exclude reviewer,writer` | The `excludedBots` value. |
+| `--storage <file>` | Chat Tidy's record file. When passed, chats that would be restored or forgotten are also shown. The file is only read, never written. |
 
-`--storage` を渡さないときは、まだ何も隠していないものとして計算します。入れた後に記録も含めて見るときは、次のように実行します。
+Without `--storage`, it computes as if nothing has been hidden yet. To include the record after installing, run:
 
 ```sh
 node scripts/dry-run.ts --storage "$HOME/Library/Application Support/orca/plugins-data/pippirium.chat-tidy/storage.json"
 ```
 
-出力の例です。題名と id は架空です。
+Example output. Titles and ids are fictional.
 
 ```text
 Orca: /Applications/Orca.app/Contents (found via ORCA_CLI_COMMAND)
@@ -168,267 +168,267 @@ HIDE   writer    44444444-4444-4444-8444-444444444444  side  tab   "Old task"  (
 keep   writer    55555555-5555-4555-8555-555555555555  side  tab   "Fix the build"  (1 open item)
 ```
 
-最初の 5 行は、使った Orca、設定の値、読み取りの回数と時間、記録の件数、チャットの数です。その後に、チャットごとに 1 行を出します。行が出ているチャットはすべて出し、隠れているチャットは、戻すか記録から外すときだけ出します。列は、操作、bot、session id、`origin`（チャットの出どころ。Home Chat は `home`）、行の有無（`tab` か `gone`）、題名、理由の順です。
+The first 5 lines are the Orca in use, the setting values, the read counts and time, the number of record entries, and the number of chats. Then one line per chat follows. Every chat with a visible row is printed; hidden chats are printed only when they would be restored or forgotten. The columns are: operation, bot, session id, `origin` (where the chat came from; Home Chat is `home`), row presence (`tab` or `gone`), title, and reason.
 
-| 先頭の語 | 意味 |
+| Leading word | Meaning |
 | --- | --- |
-| `HIDE` | 隠します。 |
-| `keep` | 隠しません。括弧の中が理由です。 |
-| `REVEAL` | 戻します。 |
-| `forget` | 記録から外します。 |
+| `HIDE` | Would be hidden. |
+| `keep` | Would not be hidden. The parenthesized text is the reason. |
+| `REVEAL` | Would be restored. |
+| `forget` | Would be removed from the record. |
 
-## 設定を変える
+## Changing settings
 
-設定は Orca の Settings → Plugins → Chat Tidy に出ます。この場所は Orca のプラグイン資料とコードで確かめました。画面では開いていません（未確認）。
+Settings appear in Orca's Settings → Plugins → Chat Tidy. This location was verified in Orca's plugin documentation and code. It has not been opened in the actual UI (unverified).
 
-どれかを変えると、Chat Tidy はすぐに見回りを 1 回します。停止中なら、停止も解けます。
+Changing any setting makes Chat Tidy run one sweep immediately. If it is paused, the pause is also cleared.
 
-| キー | Settings での名前 | 既定 | 範囲 | 変わること |
+| Key | Name in Settings | Default | Range | What changes |
 | --- | --- | --- | --- | --- |
-| `enabled` | Enabled | `true` | | OFF にすると、見回りで何も変えません。ステータスバーに `Chat Tidy: off` と出ます。隠したチャットは戻しません。 |
-| `dryRun` | Dry run | `false` | | ON にすると、隠すものと戻すものをログに書くだけで、サイドバーは変えません。ステータスバーに、隠すはずの数が出ます。 |
-| `waitMinutes` | Wait for a read chat with closed items (minutes) | `60` | 0 から 10080 | 既読で、item がすべて done か canceled のチャットの待ち時間です。単位は分です。 |
-| `longWaitHours` | Wait for an unread chat or one with no items (hours) | `24` | 0 から 720 | 未読のチャットと、item がないチャットの待ち時間です。単位は時間です。 |
-| `excludedBots` | Bots to leave alone | 空 | 2000 文字まで | 隠さない bot の名前です。`reviewer, writer` のようにカンマで区切ります。改行で区切っても読みます。 |
-| `sweepSeconds` | Sweep interval (seconds) | `120` | 30 から 3600 | 見回りの間隔です。単位は秒です。戻るまでの最大の時間も、この値になります。 |
+| `enabled` | Enabled | `true` | | When OFF, sweeps change nothing. The status bar shows `Chat Tidy: off`. Hidden chats are not restored. |
+| `dryRun` | Dry run | `false` | | When ON, what would be hidden or restored is only written to the log; the sidebar is untouched. The status bar shows the number that would be hidden. |
+| `waitMinutes` | Wait for a read chat with closed items (minutes) | `60` | 0 to 10080 | Wait time for a read chat whose items are all done or canceled. In minutes. |
+| `longWaitHours` | Wait for an unread chat or one with no items (hours) | `24` | 0 to 720 | Wait time for unread chats and chats with no items. In hours. |
+| `excludedBots` | Bots to leave alone | empty | up to 2000 chars | Names of bots never to hide. Separate with commas, like `reviewer, writer`. Newlines also work. |
+| `sweepSeconds` | Sweep interval (seconds) | `120` | 30 to 3600 | The sweep interval, in seconds. The maximum time until a row is restored is also this value. |
 
-待ち時間を 0 にすると、ほかの条件がそろった次の見回りで隠します。
+With a wait time of 0, a chat is hidden on the next sweep once the other conditions are met.
 
-## 更新する、入れ直す、外す
+## Updating, reinstalling, removing
 
-### 更新する
+### Updating
 
 ```sh
 orca plugin update pippirium.chat-tidy
 ```
 
-`main` の最新のコミットに上がります。下の「入れる、入れ直す」の手順どおり、`--ref main` を付けて入れたときだけです。
+This moves you up to the latest commit on `main` — only when you installed with `--ref main` as in the "Installing, reinstalling" steps below.
 
-新しい版が求めるアクセスが増えると、更新は `approval_required` で止まり、今の版が動き続けます。そのときは、出力の `error.data.command` にある `--approve` 付きのコマンドで承認します。作者の Mac の Orca 1.4.284 で見たのは次の 2 回だけで、それぞれ 1 回きりです。規則として確かめたものではありません。
+If a new version asks for more access, the update stops with `approval_required` and the current version keeps running. In that case, approve with the `--approve` command in the output's `error.data.command`. On the author's Mac with Orca 1.4.284, this was seen only in the two cases below, once each. This is not a verified rule.
 
-| 更新 | 新しい版が足したもの | 承認 |
+| Update | What the new version added | Approval |
 | --- | --- | --- |
-| 0.1.0 → 0.2.0（入れ直し） | 設定 | 求められました。メッセージは `Updating 0.1.0 → 0.2.0 asks for more access: new settings.` でした。 |
-| 0.2.0 → 0.3.0（`orca plugin update`） | なし | 求められませんでした。結果は `approval: kept` でした。 |
+| 0.1.0 → 0.2.0 (reinstall) | Settings | Required. The message was `Updating 0.1.0 → 0.2.0 asks for more access: new settings.` |
+| 0.2.0 → 0.3.0 (`orca plugin update`) | Nothing | Not required. The result was `approval: kept`. |
 
-`--ref main` を付けずに入れると、入れた時点のコミットに固定されます。固定されたプラグインは、`orca plugin update` が `pinned` と答えて上がりません。`--ref main` を付けて入れ直します。入れ直しても、隠したチャットの記録は残ります（0.1.0 → 0.2.0 で確認）。
+If you install without `--ref main`, you are pinned to the commit at install time. A pinned plugin does not move up; `orca plugin update` answers `pinned`. Reinstall with `--ref main`. The record of hidden chats survives a reinstall (verified in 0.1.0 → 0.2.0).
 
-### 入れる、入れ直す
+### Installing, reinstalling
 
-必要なもの:
+Requirements:
 
-- macOS。Chat Tidy は、macOS のアプリの構成 `Orca.app/Contents` から Orca の CLI を探します。
-- Orca 1.4.284。確かめたのはこの版だけです。新しい版では、内部 RPC が変わって動かないことがあります。版は `orca --version` で確かめます。
-- Git がこのリポジトリを読めること。このリポジトリは公開なので、SSH の URL でも HTTPS の URL（`https://github.com/pippirium/orca-chat-tidy.git`）でも読めます。SSH の URL は、GitHub のどれかのアカウントの SSH 認証がその Mac に通っていることが必要です。
+- macOS. Chat Tidy finds Orca's CLI from the macOS app layout `Orca.app/Contents`.
+- Orca 1.4.284. This is the only verified version. On newer versions, the internal RPCs may have changed and the plugin may not work. Check the version with `orca --version`.
+- Git must be able to read this repository. The repository is public, so both the SSH URL and the HTTPS URL (`https://github.com/pippirium/orca-chat-tidy.git`) work. The SSH URL requires SSH authentication for some GitHub account to be set up on that Mac.
 
-Orca は Git の認証を入力で求めず、SSH agent などのその Mac の認証をそのまま使います。読めないときは、導入が `git_auth_failed` で失敗します。次のコマンドが `refs/heads/main` の行を出せば、読めます。
+Orca does not prompt for Git credentials; it uses the Mac's own authentication, such as the SSH agent. If the repository cannot be read, installation fails with `git_auth_failed`. If the following command prints a `refs/heads/main` line, reading works.
 
 ```sh
 git ls-remote git@github.com:pippirium/orca-chat-tidy.git main
 ```
 
-Dry run の既定は OFF です。そのため、入れた直後の最初の見回りで、条件を満たすチャットがまとめて隠れます。先に対象を見たいときは、入れる前に dry-run スクリプトを実行します。
+Dry run defaults to OFF. So right after installing, the first sweep hides every chat that meets the conditions all at once. If you want to see the targets first, run the dry-run script before installing.
 
-1. 次のコマンドを実行します。
+1. Run the following command.
 
    ```sh
    orca plugin install git@github.com:pippirium/orca-chat-tidy.git --ref main --json
    ```
 
-   コマンドは exit code 3 で止まり、`error.code` は `approval_required` になります。この時点では、まだ何も入っていません。
+   The command stops with exit code 3, and `error.code` is `approval_required`. Nothing is installed at this point.
 
-2. `error.message` で、承認すると与えるものを確かめます。Chat Tidy が求めるのは次のとおりです。
+2. In `error.message`, check what you grant by approving. Chat Tidy asks for the following.
 
-   - 自分のコードを、あなたの Mac で別の Node.js プロセスとして動かすこと。このプロセスは、あなたのユーザーアカウントと同じアクセス権を持ちます。execution は `trusted-worker` です。
-   - `storage:own`。プラグイン専用の保存フォルダにデータを置きます。Chat Tidy は、隠したチャットの記録だけを置きます。
-   - `settings:own`。自分の設定を読み書きします。Chat Tidy は読むだけです。
-   - `notifications:show`。デスクトップ通知を出します。
-   - ステータスバーの項目 `Chat Tidy`。
+   - Running its own code as a separate Node.js process on your Mac. This process has the same access rights as your user account. The execution is `trusted-worker`.
+   - `storage:own`. Putting data in the plugin's own storage folder. Chat Tidy only stores the record of hidden chats.
+   - `settings:own`. Reading and writing its own settings. Chat Tidy only reads.
+   - `notifications:show`. Showing desktop notifications.
+   - The `Chat Tidy` status bar item.
 
-   このリポジトリは Orca の公式カタログに載っていないので、Orca はコードを確かめていません。メッセージにもそう出ます。
+   This repository is not in Orca's official catalog, so Orca has not reviewed the code. The message says so too.
 
-3. 内容に問題がなければ、`error.data.command` に出るコマンドをそのまま実行します。末尾に `--approve ap1-…` が付いています。この fingerprint は、プラグインの版、ファイル、権限に結びついているので、毎回出力からコピーします。
+3. If the contents are acceptable, run the command shown in `error.data.command` as-is. It ends with `--approve ap1-…`. This fingerprint is bound to the plugin's version, files, and permissions, so copy it from the output each time.
 
-入れた後は、「プラグインが動いているか」の `orca plugin list` で確かめます。
+After installing, verify with `orca plugin list` as in "Whether the plugin is running".
 
-### 止める、無効にする、削除する
+### Stopping, disabling, uninstalling
 
-| やり方 | 操作 | 元に戻すとき |
+| Method | Operation | Reverting |
 | --- | --- | --- |
-| 設定 `enabled` を OFF にする | Settings で切り替えます。プラグインの worker は動き続け、何も変えません。 | ON に戻すだけです。 |
-| プラグインを無効にする | `orca plugin disable pippirium.chat-tidy` | `orca plugin enable pippirium.chat-tidy` は `approval_required` で止まります。出力の `--approve` 付きのコマンドで、もう一度承認します。 |
-| 削除する | `orca plugin uninstall pippirium.chat-tidy` | 「入れる、入れ直す」の手順で入れ直します。削除でプラグインのファイルと承認は消えます。記録ファイルも消えるかは未確認です。 |
+| Turn the `enabled` setting OFF | Toggle in Settings. The plugin worker keeps running but changes nothing. | Just turn it ON again. |
+| Disable the plugin | `orca plugin disable pippirium.chat-tidy` | `orca plugin enable pippirium.chat-tidy` stops with `approval_required`. Approve again with the `--approve` command in the output. |
+| Uninstall | `orca plugin uninstall pippirium.chat-tidy` | Reinstall with the steps in "Installing, reinstalling". Uninstalling removes the plugin's files and approvals. Whether the record file is also removed is unverified. |
 
-どの方法でも、隠したチャットは戻りません。止めている間は、隠れたチャットに動きがあっても戻しません。必要なチャットは手で開き直します。
+With any of these methods, hidden chats are not restored. While stopped, rows are not restored even if hidden chats become active. Reopen the chats you need by hand.
 
-### 版
+### Versions
 
-古いメモで題名の印の話を見かけたら、0.1.0 のものです。
+If you come across old notes mentioning title markers, they are about 0.1.0.
 
-| 版 | 隠す判断 |
+| Version | Hiding judgment |
 | --- | --- |
-| 0.1.0 | 題名の印。bot が題名の先頭に `[done] ` を付けると `waitMinutes` 後に、`[close] ` を付けると次の見回りで隠しました。印を付けるルールを bot のメモリに入れていました。 |
-| 0.2.0 | Orca の記録。いまの条件から、選択中のタブの条件を除いたものです。印は読みません。 |
-| 0.3.0 | 0.2.0 に、選択中のタブを隠さない条件を足しました。設定と権限は 0.2.0 と同じです。 |
+| 0.1.0 | Title markers. A chat was hidden `waitMinutes` after the bot put `[done] ` at the start of the title, or on the next sweep after `[close] `. The rule for adding markers lived in the bot's memory. |
+| 0.2.0 | Orca's records. The current conditions minus the selected-tab condition. Markers are no longer read. |
+| 0.3.0 | 0.2.0 plus the condition of not hiding selected tabs. Settings and permissions are the same as 0.2.0. |
 
-0.1.0 で隠したチャットの記録は、0.2.0 以降もそのまま引き継ぎます。
+The record of chats hidden by 0.1.0 is carried over unchanged into 0.2.0 and later.
 
-## しくみ
+## How it works
 
-### 見回り 1 回の流れ
+### The flow of one sweep
 
-`sweepSeconds`（既定 120 秒）ごとに、プラグインの worker が次の順で動きます。
+Every `sweepSeconds` (default 120 seconds), the plugin worker runs in this order:
 
-1. 読む。`orca bot list` で bot を知り、bot ごとに内部 RPC `bots.chatTree` でチャットの状態を、`orca bot item list` で item を読みます。最後に内部 RPC `session.tabs.listAll` でタブを読み、選択中のチャットを知ります。
-2. 決める。チャットごとに、隠す、戻す、記録から外す、そのまま、のどれかを決めます。
-3. 実行する。決めた操作を順に実行し、記録を保存します。
+1. Read. Learn the bots with `orca bot list`, then per bot read the chat states with the internal RPC `bots.chatTree` and the items with `orca bot item list`. Finally, read the tabs with the internal RPC `session.tabs.listAll` to learn which chats are selected.
+2. Decide. For each chat, decide one of: hide, restore, forget, or leave alone.
+3. Apply. Perform the decided operations in order and save the record.
 
-読み取りが 1 つでも失敗すると、その見回りでは何も変えません。
+If even one read fails, that sweep changes nothing.
 
-### 隠す条件の詳細
+### Hide conditions in detail
 
-サイドバーに行が出ているチャットについて、次の 8 つの条件を上から順に確かめます。すべて満たせば隠します。最初に満たさなかった条件が、隠さない理由になります。右の列は、ログと dry-run スクリプトに出る理由の書き方です。
+For each chat with a visible sidebar row, the following 8 conditions are checked top to bottom. If all are met, the chat is hidden. The first unmet condition becomes the reason for not hiding. The right column shows how the reason appears in the logs and the dry-run script.
 
-| # | 条件 | 満たさないときの理由 |
+| # | Condition | Reason when unmet |
 | --- | --- | --- |
-| 1 | 選択中のタブではない。 | `selected tab` |
-| 2 | Home Chat ではない。Orca の `origin` が `home` 以外です。 | `Home Chat` |
-| 3 | Orca がそのチャットを closed と記録していない。 | `Orca lists it as closed` |
-| 4 | bot が設定の `excludedBots` に入っていない。 | `bot <名前> is excluded` |
-| 5 | エージェントが `idle` である。返信中の `replying`、対応待ちの `needs-you`、Orca が知らない値は、どれも idle とみなしません。 | `agent is replying` など |
-| 6 | そのチャットから動かしている worker がない。`bots.chatTree` の `runningTotal` が 0 です。 | `1 worker running` など |
-| 7 | 開いた item がない。done と canceled 以外の状態は、知らない状態も含めて、すべて開いているとみなします。 | `2 open items` など |
-| 8 | 最後の動きから、下の表の待ち時間が過ぎた。 | `unread, idle 3 h < 24 h` など |
+| 1 | Not the selected tab. | `selected tab` |
+| 2 | Not Home Chat. Orca's `origin` is something other than `home`. | `Home Chat` |
+| 3 | Orca does not record the chat as closed. | `Orca lists it as closed` |
+| 4 | The bot is not in the `excludedBots` setting. | `bot <name> is excluded` |
+| 5 | The agent is `idle`. `replying`, `needs-you`, and values Orca does not know are all treated as not idle. | `agent is replying`, etc. |
+| 6 | No worker is running from the chat. `runningTotal` in `bots.chatTree` is 0. | `1 worker running`, etc. |
+| 7 | No open items. Any state other than done and canceled — including unknown states — counts as open. | `2 open items`, etc. |
+| 8 | The wait time from the table below has passed since the last activity. | `unread, idle 3 h < 24 h`, etc. |
 
-条件 1 から 7 は、時間によらない条件です。条件 1 を先頭に置いているので、選択中のチャットの理由は、Home Chat でも返信中でも `selected tab` と出ます。
+Conditions 1 through 7 are time-independent. Condition 1 is checked first, so a selected chat's reason is `selected tab` even if it is also Home Chat or the agent is replying.
 
-| チャットの状態 | 待ち時間 | 隠したときの理由の例 |
+| Chat state | Wait time | Example reason when hidden |
 | --- | --- | --- |
-| 既読で、item が 1 つ以上あり、すべて done か canceled | `waitMinutes` 分 | `finished: read, 2 items all closed, idle 75 min >= 60 min` |
-| 未読 | `longWaitHours` 時間 | `finished: unread, idle 30 h >= 24 h` |
-| 既読で、item が 1 つもない | `longWaitHours` 時間 | `finished: no items, idle 221 h >= 24 h` |
+| Read, has 1 or more items, all done or canceled | `waitMinutes` minutes | `finished: read, 2 items all closed, idle 75 min >= 60 min` |
+| Unread | `longWaitHours` hours | `finished: unread, idle 30 h >= 24 h` |
+| Read, has no items | `longWaitHours` hours | `finished: no items, idle 221 h >= 24 h` |
 
-経過時間は待ち時間の単位で切り捨てて表示します。待ち時間が時間単位のチャットでは、41 分は `idle 0 h` と出ます。判定には切り捨てる前の値を使います。
+Elapsed time is displayed truncated to the unit of the wait time. For a chat whose wait time is in hours, 41 minutes shows as `idle 0 h`. The judgment uses the value before truncation.
 
-各条件の元になる値は次のとおりです。
+The values behind each condition come from:
 
-- 選択中のタブ: 内部 RPC `session.tabs.listAll`（引数は `{}`）で、すべてのワークスペースのタブを読みます。タブグループの `activeTabId` が指すタブと、タブ自身の `isActive` が true のタブの、どちらも選択中とみなします。Orca 1.4.284 では、`isActive` はワークスペースのうちフォーカスのあるタブグループの選択中のタブにだけ付くので、`activeTabId` も見ます。チャット以外のタブは見ません。一覧にないチャットは、選択中とみなしません。
-- 既読と未読、`origin`、closed、エージェントの状態、worker の数、最後の動き: 内部 RPC `bots.chatTree` の値です。最後の動きは `lastActiveAt` で、`orca bot chats` の `lastActivityAt` と同じ記録です。裏でエージェントが返信すると進み、Chat Tidy が隠す操作と戻す操作では変わりません。
-- item: すべての bot の item を、チャットごとに数えます。別の bot の item がこのチャットに紐づいていても、数に入ります。
+- Selected tabs: the internal RPC `session.tabs.listAll` (with `{}` as the argument) reads the tabs of all workspaces. Both the tab pointed to by the tab group's `activeTabId` and a tab whose own `isActive` is true count as selected. In Orca 1.4.284, `isActive` is set only on the selected tab of the focused tab group in a workspace, so `activeTabId` is also consulted. Non-chat tabs are ignored. A chat not in the list is not treated as selected.
+- Read/unread, `origin`, closed, agent state, worker count, last activity: values of the internal RPC `bots.chatTree`. The last activity is `lastActiveAt`, the same record as `lastActivityAt` in `orca bot chats`. It advances when the agent replies in the background, and does not change with Chat Tidy's hide or restore operations.
+- Items: items of all bots, counted per chat. Even if another bot's item is linked to this chat, it counts.
 
-### 戻す、記録から外す
+### Restoring and forgetting
 
-Chat Tidy は、自分が隠したチャットを記録します。記録にあるチャットは、次のように扱います。
+Chat Tidy records the chats it has hidden. Chats in the record are handled as follows.
 
-| チャットの状態 | 操作 | ログと dry-run の表示 |
+| Chat state | Operation | Log and dry-run display |
 | --- | --- | --- |
-| 行が出ていない。隠した後に動きがある | 戻します。記録から外します。 | `reveal ...: active since chat-tidy hid it` |
-| 行が出ていない。隠した後に動きがない | 何もしません。 | なし |
-| 行が出ている（あなたが開き直した）。隠した後に動きがない | 何もしません。 | `keep ... (reopened after chat-tidy hid it, no activity since)` |
-| 行が出ている。隠した後に動きがある | 「隠す条件の詳細」で判断します。満たせば、また隠します。 | `hide ...: finished again: ...` |
-| Orca が closed と記録した、または一覧から消えた | 記録から外します。行は戻しません。 | `forget ...` |
+| Row not visible. Activity since hiding | Restored. Removed from the record. | `reveal ...: active since chat-tidy hid it` |
+| Row not visible. No activity since hiding | Nothing. | None |
+| Row visible (you reopened it). No activity since hiding | Nothing. | `keep ... (reopened after chat-tidy hid it, no activity since)` |
+| Row visible. Activity since hiding | Judged by "Hide conditions in detail". If met, hidden again. | `hide ...: finished again: ...` |
+| Orca records it as closed, or it is gone from the list | Removed from the record. The row is not restored. | `forget ...` |
 
-- 戻したチャットは記録から外れ、ほかのチャットと同じに扱います。条件をもう一度満たせば、また隠します。
-- 隠した後で bot を `excludedBots` に入れても、動きがあれば戻します。
-- 開き直したチャットを選択している間は、条件 1 により、また隠すことはしません。
-- 戻すときに、画面はそのチャットに切り替わりません。0.1.0 で 1 回確かめました。0.2.0 以降では確かめていません。
-- Orca は、隠れたチャットの行を自分では戻しません。返信が届いても、次の見回りまでは隠れたままです。
-- 記録にないチャットは戻しません。あなたや別の仕組みが閉じたチャットには触りません。
-- `enabled` が OFF のとき、Dry run が ON のとき、停止中のときは、戻す操作もしません。
+- A restored chat leaves the record and is treated like any other chat. If it meets the conditions again, it is hidden again.
+- Even if you add a bot to `excludedBots` after hiding one of its chats, the chat is still restored when there is activity.
+- While you have a reopened chat selected, condition 1 keeps it from being hidden again.
+- Restoring does not switch the screen to that chat. Verified once in 0.1.0. Not verified in 0.2.0 and later.
+- Orca does not restore hidden rows by itself. Even when a reply arrives, the row stays hidden until the next sweep.
+- Chats not in the record are never restored. Chats closed by you or by another mechanism are left untouched.
+- While `enabled` is OFF, while dry run is ON, and while paused, restore operations are not performed either.
 
-### 内部 RPC
+### Internal RPCs
 
-Chat Tidy は、Orca の内部 RPC を 4 つ呼びます。どれも Orca が公開している API ではないので、Orca の更新で変わったり、なくなったりすることがあります。呼び出しは、Orca の CLI と同じ RuntimeClient を通します。RuntimeClient は `Orca.app/Contents/Resources/app.asar.unpacked/out/cli/runtime/client.js` から読み込みます。
+Chat Tidy calls 4 of Orca's internal RPCs. None of them is an API Orca publishes, so they can change or disappear with Orca updates. The calls go through the same RuntimeClient as Orca's CLI. RuntimeClient is loaded from `Orca.app/Contents/Resources/app.asar.unpacked/out/cli/runtime/client.js`.
 
-| 内部 RPC | 用途 | 失敗したとき |
+| Internal RPC | Use | On failure |
 | --- | --- | --- |
-| `bots.chatTree` | bot ごとに、チャットの状態を読みます。読むだけです。 | その見回りでは何も変えません。 |
-| `session.tabs.listAll` | すべてのワークスペースのタブを読みます。見回り 1 回に 1 回、チャットと item を読んだ後に呼びます。読むだけです。 | その見回りでは何も変えません。 |
-| `agentSession.close` | チャットの行をサイドバーから消します。 | 停止します。 |
-| `agentSession.reveal` | チャットの行をサイドバーに戻します。 | 停止します。 |
+| `bots.chatTree` | Reads the state of chats per bot. Read-only. | That sweep changes nothing. |
+| `session.tabs.listAll` | Reads the tabs of all workspaces. Called once per sweep, after reading chats and items. Read-only. | That sweep changes nothing. |
+| `agentSession.close` | Removes a chat's row from the sidebar. | Pauses. |
+| `agentSession.reveal` | Restores a chat's row to the sidebar. | Pauses. |
 
-Orca に対して使うのは、プラグイン API、`orca bot list` と `orca bot item list`、この 4 つの内部 RPC だけです。
+The plugin uses only the plugin API, `orca bot list` and `orca bot item list`, and these 4 internal RPCs against Orca.
 
-### 壊れたときの動き
+### Behavior when broken
 
-次のときは読み取りの失敗として、その見回りでは何も変えません。ステータスバーは `Chat Tidy: read failed` になり、次の見回りで読み直します。通知は出しません。
+In the following cases, the failure is treated as a read failure: that sweep changes nothing, the status bar shows `Chat Tidy: read failed`, and the next sweep retries. No notification is shown.
 
-- `orca bot list`、`orca bot item list`、`bots.chatTree`、`session.tabs.listAll` のどれかが失敗したとき。
-- 答えの形が想定と違うとき。たとえば、チャットのタブに `sessionId` や `isActive` がないときです。タブのないワークスペースで `tabGroups` が省かれるのは、想定の内です。
-- 読んだ item の数が、Orca が返す件数と合わないとき。読んでいる途中で item が変わると、こうなります。
-- RuntimeClient を読み込めないとき。
+- Any of `orca bot list`, `orca bot item list`, `bots.chatTree`, `session.tabs.listAll` fails.
+- The shape of an answer differs from what is expected — for example, a chat tab lacks `sessionId` or `isActive`. `tabGroups` being omitted for a workspace with no tabs is within expectations.
+- The number of items read does not match the count Orca returns. This happens when items change while being read.
+- RuntimeClient cannot be loaded.
 
-隠す操作か戻す操作が 1 回でも失敗すると、Chat Tidy は停止します。
+If even one hide or restore operation fails, Chat Tidy pauses.
 
-- その見回りの残りの操作をやめます。失敗より前に実行した操作は、そのまま残ります。
-- 設定のどれかを変えるまで、サイドバーを変えません。見回りは続け、するはずだった操作を `[paused] would ...` としてログに書きます。
-- ステータスバーに `Chat Tidy: paused` と出します。
-- デスクトップ通知「Chat Tidy stopped hiding chats」を出します。通知は、プラグインの worker が動いている間に 1 回だけです。
+- The rest of that sweep's operations are abandoned. Operations already performed before the failure remain in effect.
+- Until some setting is changed, the sidebar is not touched. Sweeps continue, and the operations that would have been performed are written to the log as `[paused] would ...`.
+- The status bar shows `Chat Tidy: paused`.
+- A desktop notification "Chat Tidy stopped hiding chats" is shown — only once while the plugin worker is running.
 
-通知には、Orca を再起動しても再試行すると書いてあります。ただし、Orca の再起動後に Chat Tidy が自動で動き出すかは未確認です。
+The notification says retrying also works by restarting Orca. However, whether Chat Tidy starts automatically after an Orca restart is unverified.
 
-### 負荷
+### Load
 
-Chat Tidy は AI モデルを呼ばず、トークンも使いません。
+Chat Tidy does not call an AI model and uses no tokens.
 
-見回り 1 回の負荷は次のとおりでした。0.3.0 の dry-run スクリプトで、bot が 6 体、チャットが 58 件、ワークスペースが 29 個のときに測りました。
+The load of one sweep was as follows, measured with the 0.3.0 dry-run script, with 6 bots, 58 chats, and 29 workspaces:
 
-- CLI を 8 回、`bots.chatTree` を 6 回、`session.tabs.listAll` を 1 回呼びます。
-- 全体で 0.72 秒から 0.87 秒かかりました（3 回）。
-- `session.tabs.listAll` 1 回は、接続を含む最初の呼び出しで 34 ms、2 回目以降は 2 ms 前後でした。答えは約 80 KB でした。
+- 8 CLI calls, 6 `bots.chatTree` calls, and 1 `session.tabs.listAll` call.
+- 0.72 to 0.87 seconds overall (3 runs).
+- One `session.tabs.listAll` call took 34 ms on the first call including connection, and about 2 ms afterwards. The answer was about 80 KB.
 
-item は 1 ページ 100 件で読みます。item が 100 件増えるごとに、CLI の呼び出しが 1 回増えます。
+Items are read 100 per page. Every additional 100 items adds one CLI call.
 
-### ターンのないチャットは改名で戻ることがある
+### Chats with no turns can come back when renamed
 
-ターンのないチャットとは、エージェントに一度も依頼していないチャットです。この種のチャットは、名前を変えると最後の動きが進みます。ターンがあったチャットは、改名しても進みません。0.1.0 の作業中に、改名の前後で `orca bot chats` の `lastActivityAt` を比べて確かめました。
+A chat with no turns is one where the agent has never been asked anything. For this kind of chat, renaming advances the last activity. For chats that have had a turn, renaming does not. This was verified during 0.1.0 work by comparing `lastActivityAt` in `orca bot chats` before and after renaming.
 
-- ある bot の、ターンがない無題のチャット 4 件は、改名で最後の動きが改名の時刻になりました。
-- 同じときに改名した、ターンがあるチャット 2 件は、最後の動きが変わりませんでした。
+- For 4 untitled chats with no turns of one bot, the last activity advanced to the time of renaming.
+- For 2 chats with turns, renamed at the same time, the last activity did not change.
 
-そのため、Chat Tidy が隠したターンのないチャットを改名すると、改名が動きとして数えられ、次の見回りで戻るはずです。戻る場面そのものは見ていません（未確認）。
+So if you rename a no-turn chat that Chat Tidy hid, the rename counts as activity and the next sweep should restore it. The restoration scene itself has not been observed (unverified).
 
-## 実機で確かめたこと、まだのこと
+## Verified on a real machine, and not yet
 
-### 確かめたこと
+### Verified
 
-作者の Mac の Orca 1.4.284 で確かめました。
+Verified on the author's Mac with Orca 1.4.284.
 
-| 版 | 確かめたこと | どう確かめたか |
+| Version | What was verified | How |
 | --- | --- | --- |
-| 0.1.0 | 戻すときに、画面がそのチャットに切り替わらない。 | 画面で 1 回見ました。 |
-| 0.1.0、0.2.0 | 最後の動きは裏での返信で進み、隠す操作と戻す操作では変わらない。Orca は、返信が届いても行を自分では戻さない。 | 操作の前後で値とサイドバーを読みました。 |
-| 0.2.0 | item のないチャットが、`longWaitHours` の後に隠れた。 | ログ `2026-12-03T07:50:44.832Z` の `finished: no items, idle 221 h >= 24 h` |
-| 0.2.0 | 隠した後に動きがあったチャットを戻した。 | 同じ時刻のログの `reveal ...: active since chat-tidy hid it` |
-| 0.2.0 | 既読で item がすべて閉じたチャットが、`waitMinutes` の後に隠れた。 | ログ `2026-12-03T09:23:35.844Z` の `finished: read, 2 items all closed, idle 61 min >= 60 min` |
-| 0.3.0 | 0.2.0 からの更新で、承認を求められなかった。 | `orca plugin update` の結果が `approval: kept` でした（1 回）。 |
-| 0.3.0 | 本物のプラグインの worker の中で動く。 | 更新後の `2026-12-03T09:49:13Z` と `09:51:14Z` の見回りが、読み取りに失敗せず終わりました。 |
-| 0.3.0 | `bots.chatTree` の行の有無と、`session.tabs.listAll` のチャットのタブが一致する。 | チャット 58 件すべてで一致しました（行あり 9 件、なし 49 件）。 |
-| 0.3.0 | 分割したワークスペースで、`isActive` はフォーカスのあるタブグループの選択中のタブにだけ付く。 | ターミナルのタブで観察しました。ファイルとブラウザのタブは Orca のコードで確かめました。 |
+| 0.1.0 | Restoring does not switch the screen to the chat. | Observed once on screen. |
+| 0.1.0, 0.2.0 | The last activity advances with background replies, and does not change with hide or restore operations. Orca does not restore rows by itself even when a reply arrives. | Read the values and the sidebar before and after operations. |
+| 0.2.0 | A chat with no items was hidden after `longWaitHours`. | Log `2026-12-03T07:50:44.832Z`: `finished: no items, idle 221 h >= 24 h` |
+| 0.2.0 | A chat with activity after hiding was restored. | Same timestamp's log: `reveal ...: active since chat-tidy hid it` |
+| 0.2.0 | A read chat with all items closed was hidden after `waitMinutes`. | Log `2026-12-03T09:23:35.844Z`: `finished: read, 2 items all closed, idle 61 min >= 60 min` |
+| 0.3.0 | Updating from 0.2.0 did not ask for approval. | The result of `orca plugin update` was `approval: kept` (once). |
+| 0.3.0 | Runs inside a real plugin worker. | The sweeps at `2026-12-03T09:49:13Z` and `09:51:14Z` after the update finished without read failures. |
+| 0.3.0 | Row presence in `bots.chatTree` matches the chat tabs of `session.tabs.listAll`. | Matched for all 58 chats (9 with rows, 49 without). |
+| 0.3.0 | In a split workspace, `isActive` is set only on the selected tab of the focused tab group. | Observed with terminal tabs. File and browser tabs were verified in Orca's code. |
 
-検証の記録は、作者の Mac の `~/claude-work/2026-12-03-orca-chat-close/` にあります。リポジトリには入れていません。
+The verification records are in `~/claude-work/2026-12-03-orca-chat-close/` on the author's Mac. They are not in the repository.
 
-### 未確認
+### Unverified
 
-- 他の条件をすべて満たす選択中のチャットが、実機で残ること。テストでだけ確かめました。
-- 分割したワークスペースで、チャットのタブが 2 つのグループに分かれている場面。テストの偽のデータと、ターミナルのタブでの観察だけです。
-- Orca の起動直後など、`session.tabs.listAll` にまだタブがそろっていないときの動き。一覧にないチャットは選択中とみなさないので、選択中のチャットを隠すおそれがあります（推測）。
-- Orca のウィンドウが 2 つ以上あるときの、選択中のタブの扱い。
-- Orca を再起動した後に、Chat Tidy が自動で動き出すか。
-- 見回りがタブを読んでから隠すまでの間に、そのチャットを選んだときの動き。その見回りでは隠れると考えています。タブは読み取りの最後に読むので、間は 1 秒もないはずです。
-- Slack、GitHub、Linear、automation から来たチャットでの動き。Home Chat ではないので、条件を満たせば隠します。該当するチャットがまだありません。
-- 画面でチャットを開いたときに、既読になるか。
-- 画面でチャットを開くことが、動きとして数えられるか。
-- 見回りの途中で item が変わったときの動き。テストの偽のデータでだけ確かめました。
-- 0.2.0 以降で、戻すときに画面が切り替わらないこと。
-- 隠したターンのないチャットが、改名で戻る場面。
-- 削除で記録ファイルが消えるか。
-- Settings の画面で、Chat Tidy の設定が出る場所。Orca のプラグイン資料とコードでだけ確かめました。
-- Orca 1.4.284 より新しい版での、内部 RPC の動き。
+- That a selected chat meeting all other conditions actually stays visible on a real machine. Verified only in tests.
+- A scene where a chat's tabs are split across two groups in a split workspace. Only fake test data and observation with terminal tabs.
+- Behavior when `session.tabs.listAll` does not have all tabs yet, such as right after Orca starts. Chats missing from the list are not treated as selected, so a selected chat could be hidden (conjecture).
+- The treatment of selected tabs when there are two or more Orca windows.
+- Whether Chat Tidy starts automatically after an Orca restart.
+- Behavior when you select a chat in the gap between a sweep reading the tabs and hiding it. It is believed to be hidden in that sweep. Tabs are read at the end of the read phase, so the gap should be less than a second.
+- Behavior with chats coming from Slack, GitHub, Linear, or automation. They are not Home Chat, so they are hidden when the conditions are met. No such chat exists yet.
+- Whether opening a chat in the UI marks it as read.
+- Whether opening a chat in the UI counts as activity.
+- Behavior when items change mid-sweep. Verified only with fake test data.
+- That restoring does not switch the screen, in 0.2.0 and later.
+- The scene of a hidden no-turn chat coming back when renamed.
+- Whether uninstalling removes the record file.
+- Where in the Settings UI Chat Tidy's settings appear. Verified only in Orca's plugin documentation and code.
+- The behavior of the internal RPCs on versions newer than Orca 1.4.284.
 
-## コード
+## The code
 
-型検査、manifest の検査、テストは次のコマンドで行います。
+Type checking, manifest validation, and tests run with these commands:
 
 ```sh
 npm ci
@@ -438,28 +438,28 @@ orca plugin validate . --json
 orca plugin test .
 ```
 
-- `npm ci` は TypeScript と `@types/node` を入れます。`.npmrc` の `bin-links=false` は消さないでください。`node_modules/.bin` にシンボリックリンクがあると、`orca plugin validate` が `plugin_invalid` になります。
-- `orca plugin types .` は、Orca の型定義を `.orca/types` に書きます。`tsconfig.json` はこれを読み込みます。`.orca/` と `node_modules/` は Git の対象外です。
-- `orca plugin test .` は `src/*.test.ts` を Node のテストランナーで実行します。Orca のアプリには接続しません。
+- `npm ci` installs TypeScript and `@types/node`. Do not remove `bin-links=false` from `.npmrc`. If there are symlinks in `node_modules/.bin`, `orca plugin validate` fails with `plugin_invalid`.
+- `orca plugin types .` writes Orca's type definitions to `.orca/types`. `tsconfig.json` reads them. `.orca/` and `node_modules/` are not tracked by Git.
+- `orca plugin test .` runs `src/*.test.ts` with Node's test runner. It does not connect to the Orca app.
 
-| ファイル | 役割 |
+| File | Role |
 | --- | --- |
-| `orca-plugin.json` | manifest です。権限、ステータスバーの項目、設定と既定値を宣言します。 |
-| `src/worker.ts` | 入口です。`sweepSeconds` ごとに見回りを動かし、ステータスバー、ログ、通知、停止を扱います。 |
-| `src/sweep.ts` | 見回り 1 回です。読み取り、計画、差分の実行、記録の保存をします。実行は順に行い、最初の失敗で止めます。 |
-| `src/plan.ts` | 規則です。チャットごとに、隠す、戻す、記録から外す、そのままにする、のどれかを決めます。入出力はしません。 |
-| `src/orca-edges.ts` | プラグイン API の外で Orca とやり取りする唯一のコードです。CLI と 4 つの内部 RPC を呼びます。 |
-| `src/orca-install.ts` | 動いているプロセスから、Orca の CLI と RuntimeClient を探します。macOS のアプリの構成だけに対応します。 |
-| `src/parse.ts` | CLI、RPC、設定、記録から来た値を型付きの値に変えます。タブの一覧から選択中のチャットを決めるのもここです。設定の既定値 `DEFAULT_SETTINGS` もここにあります。 |
-| `src/types.ts` | 共有の型です。 |
-| `scripts/dry-run.ts` | dry-run スクリプトです。 |
-| `src/plan.test.ts` | 規則の各条件、選択中のタブ、2 つの待ち時間の境界、チャットごとの操作を確かめます。 |
-| `src/sweep.test.ts` | 読み取りの失敗で何も変えないこと、隠した時刻を記録すること、Dry run と選択中のタブで何も変えないことを確かめます。 |
-| `src/orca-edges.test.ts` | 偽の CLI と RPC で、item のページ送り、件数の照合、選択中のチャットの印、読み取りの失敗を確かめます。タブの一覧を読めないときや形が違うときに、見回りが何も変えないことも確かめます。 |
-| `src/parse.test.ts` | `bots.chatTree`、`session.tabs.listAll`、item のページ、0.1.0 の記録の読み取りを確かめます。分割したワークスペースで、選択中のチャットが 2 つになることも確かめます。 |
-| `src/settings.test.ts` | manifest の既定値が `DEFAULT_SETTINGS` と一致することを確かめます。 |
-| `src/worker.test.ts` | Orca と同じ方法で読み込めること、OFF のときにステータスバーの表示だけを変えることを確かめます。 |
+| `orca-plugin.json` | The manifest. Declares permissions, the status bar item, and the settings with their defaults. |
+| `src/worker.ts` | The entry point. Runs sweeps every `sweepSeconds` and handles the status bar, logs, notifications, and pausing. |
+| `src/sweep.ts` | One sweep. Reads, plans, applies the diff, and saves the record. Applies operations in order and stops at the first failure. |
+| `src/plan.ts` | The rules. Decides per chat: hide, restore, forget, or leave alone. Does no I/O. |
+| `src/orca-edges.ts` | The only code that talks to Orca outside the plugin API. Calls the CLI and the 4 internal RPCs. |
+| `src/orca-install.ts` | Finds Orca's CLI and RuntimeClient from running processes. Only supports the macOS app layout. |
+| `src/parse.ts` | Converts values coming from the CLI, RPCs, settings, and the record into typed values. Deciding selected chats from the tab list is also here. The settings defaults `DEFAULT_SETTINGS` are here too. |
+| `src/types.ts` | Shared types. |
+| `scripts/dry-run.ts` | The dry-run script. |
+| `src/plan.test.ts` | Verifies each rule condition, selected tabs, the boundaries of the two wait times, and the per-chat operations. |
+| `src/sweep.test.ts` | Verifies that read failures change nothing, that hiding times are recorded, and that dry run and selected tabs change nothing. |
+| `src/orca-edges.test.ts` | With fake CLI and RPCs, verifies item pagination, count reconciliation, the marking of selected chats, and read failures. Also verifies that sweeps change nothing when the tab list cannot be read or has the wrong shape. |
+| `src/parse.test.ts` | Verifies reading of `bots.chatTree`, `session.tabs.listAll`, item pages, and 0.1.0 records. Also verifies that a split workspace yields 2 selected chats. |
+| `src/settings.test.ts` | Verifies that the manifest defaults match `DEFAULT_SETTINGS`. |
+| `src/worker.test.ts` | Verifies that the worker loads the way Orca loads it, and that when OFF it only changes the status bar text. |
 
-## ライセンス
+## License
 
-Apache License 2.0 です。`LICENSE` を見てください。
+Apache License 2.0. See `LICENSE`.
