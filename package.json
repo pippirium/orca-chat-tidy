@@ -1,11 +1,11 @@
 {
   "name": "chat-tidy",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
     "typecheck": "node node_modules/typescript/bin/tsc -p .",
-    "dry-run": "node scripts/dry-run.ts"
+    "report": "node scripts/report.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
