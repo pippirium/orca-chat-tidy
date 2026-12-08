@@ -1,20 +1,18 @@
-// Finds this Orca's CLI and its RuntimeClient module from the running process, not from a fixed
-// install path. A plugin worker is forked from Orca's own executable (`…/Contents/MacOS/Orca`)
-// with a minimal PATH, so `process.execPath` is the primary clue; a plain Node run started from an
-// Orca terminal finds it through ORCA_CLI_COMMAND or PATH instead. macOS app layout only.
+// Finds this Orca's `orca` CLI from the running process, not from a fixed install path. A plugin
+// worker is forked from Orca's own executable (`…/Contents/MacOS/Orca`) with a minimal PATH, so
+// `process.execPath` is the primary clue; a plain Node run started from an Orca terminal finds it
+// through ORCA_CLI_COMMAND or PATH instead. macOS app layout only.
 import { existsSync, realpathSync } from 'node:fs'
 import { basename, delimiter, dirname, join, sep } from 'node:path'
 
 export type OrcaInstall = {
   contentsDir: string
   cliPath: string
-  runtimeClientPath: string
 }
 
 export type InstallLookup = { install: OrcaInstall; via: string } | { install: null; tried: string[] }
 
 const CLI_PARTS = ['Resources', 'bin', 'orca']
-const RUNTIME_CLIENT_PARTS = ['Resources', 'app.asar.unpacked', 'out', 'cli', 'runtime', 'client.js']
 
 const realpathOrNull = (path: string): string | null => {
   try {
@@ -34,8 +32,7 @@ const contentsFromCli = (cli: string): string | null =>
 
 const installAt = (contentsDir: string): OrcaInstall | null => {
   const cliPath = join(contentsDir, ...CLI_PARTS)
-  const runtimeClientPath = join(contentsDir, ...RUNTIME_CLIENT_PARTS)
-  return existsSync(cliPath) && existsSync(runtimeClientPath) ? { contentsDir, cliPath, runtimeClientPath } : null
+  return existsSync(cliPath) ? { contentsDir, cliPath } : null
 }
 
 export function findOrcaInstall(

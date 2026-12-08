@@ -1,19 +1,16 @@
-// The only code that talks to Orca outside the plugin host API: reads through the supported `orca`
-// CLI and the read-only internal RPCs `bots.chatTree` and `session.tabs.listAll`, and hide/show
-// through two unsupported internal RPCs. The internal RPCs go through the CLI's own RuntimeClient.
+// The only code that talks to Orca outside the plugin host API. It only reads, and only through
+// the supported `orca` CLI: `bot list`, `bot chats`, `bot item list` and `agent list`. Nothing here
+// changes Orca.
 import { execFile } from 'node:child_process'
-import { createRequire } from 'node:module'
 import {
-  cliResult,
   itemCountsByChat,
+  parseBotChats,
   parseBots,
-  parseChatTree,
   parseItemPage,
-  parseSelectedChats,
+  parseOpenChats,
   type Item,
   type ItemCounts
 } from './parse.ts'
-import type { OrcaInstall } from './orca-install.ts'
 import type { Chat } from './types.ts'
 
 export type RunCli = (args: readonly string[]) => Promise<unknown>
@@ -38,26 +35,6 @@ export const cliRunner =
         }
       })
     })
-
-/** A call into this Orca's runtime, made as the CLI makes it. Resolves with the call's envelope. */
-export type RuntimeCall = (method: string, params: Record<string, unknown>) => Promise<unknown>
-
-const RPC_TIMEOUT_MS = 60_000
-
-/** Throws when this Orca's RuntimeClient cannot be loaded. */
-export function loadRuntimeCall(install: OrcaInstall): RuntimeCall {
-  const { runtimeClientPath } = install
-  const loaded: unknown = createRequire(runtimeClientPath)(runtimeClientPath)
-  const RuntimeClient =
-    typeof loaded === 'object' && loaded !== null ? (loaded as { RuntimeClient?: unknown }).RuntimeClient : undefined
-  if (typeof RuntimeClient !== 'function') throw new Error(`${runtimeClientPath} exports no RuntimeClient`)
-  // Same arguments the Orca CLI uses for this machine's own Orca: default user data path, no
-  // pairing code, no remote environment. The client reads its own connection; no token passes here.
-  const client: unknown = Reflect.construct(RuntimeClient, [undefined, RPC_TIMEOUT_MS, null, null])
-  const call = typeof client === 'object' && client !== null ? (client as { call?: unknown }).call : undefined
-  if (typeof call !== 'function') throw new Error('RuntimeClient has no call method')
-  return (method, params) => Promise.resolve(call.call(client, method, params))
-}
 
 const ITEMS_PER_PAGE = 100
 const MAX_ITEM_PAGES = 100
@@ -85,45 +62,34 @@ async function readItems(run: RunCli, bot: string): Promise<Item[]> {
 
 const NO_ITEMS: ItemCounts = { openItems: 0, closedItems: 0 }
 
-/** Every chat of every local bot, with its live state, item counts and whether its tab is
- *  selected. Throws if any read fails, so a sweep never plans from a partial view. The tabs are
- *  read last, so the selection is as fresh as it can be when the sweep acts on it. */
-export async function readChats(run: RunCli, call: RuntimeCall): Promise<Chat[]> {
+/** Every chat of every local bot, with whether it is open, what its agent is doing, and its item
+ *  counts. Throws if any read fails, so a sweep never judges from a partial view. The open chats
+ *  are read last, so they are as fresh as they can be. */
+export async function readChats(run: RunCli): Promise<Chat[]> {
   const bots = parseBots(await run(['bot', 'list', '--json']))
   const perBot = await Promise.all(
     bots.map(async (bot) => {
-      const [rows, items] = await Promise.all([
-        call('bots.chatTree', { botId: bot.id }).then((json) => parseChatTree(json, bot.name)),
+      const [chats, items] = await Promise.all([
+        run(['bot', 'chats', '--bot', bot.name, '--json']).then((json) => parseBotChats(json, bot.name)),
         readItems(run, bot.name)
       ])
-      return { rows, items }
+      return { chats, items }
     })
   )
-  const selected = parseSelectedChats(await call('session.tabs.listAll', {}))
+  const open = parseOpenChats(await run(['agent', 'list', '--json']))
   const counts = itemCountsByChat(perBot.flatMap(({ items }) => items))
-  return perBot.flatMap(({ rows }) =>
-    rows.map((row) => ({ ...row, isSelected: selected.has(row.sessionId), ...(counts.get(row.sessionId) ?? NO_ITEMS) }))
+  return perBot.flatMap(({ chats }) =>
+    chats.map((chat): Chat => {
+      const agent = open.get(chat.sessionId)
+      return {
+        ...chat,
+        isOpen: agent !== undefined,
+        live: agent?.live ?? 'unknown',
+        // The later of the two, so a turn the agent list has seen but the chat list has not yet
+        // recorded still counts as activity.
+        lastActivityAt: Math.max(chat.lastActivityAt, agent?.updatedAt ?? 0),
+        ...(counts.get(chat.sessionId) ?? NO_ITEMS)
+      }
+    })
   )
 }
-
-export type SessionRpc = {
-  /** Removes the chat's row from the sidebar. The chat keeps running and taking mail. */
-  close(sessionId: string): Promise<void>
-  /** Puts the chat's row back in the sidebar. */
-  reveal(sessionId: string): Promise<void>
-}
-
-/** `agentSession.close` answers `{ ok: true }`; `agentSession.reveal` answers `{ ok: true, … }` or
- *  `{ ok: false, refusal: { code, message } }`. Anything else is a failure. */
-const expectOk = (envelope: unknown, method: string): void => {
-  const result = cliResult(envelope, method)
-  if (typeof result === 'object' && result !== null && (result as { ok?: unknown }).ok === true) return
-  const refusal =
-    typeof result === 'object' && result !== null ? (result as { refusal?: unknown }).refusal : undefined
-  throw new Error(`${method} refused: ${JSON.stringify(refusal ?? result)}`)
-}
-
-export const sessionRpc = (call: RuntimeCall): SessionRpc => ({
-  close: async (sessionId) => expectOk(await call('agentSession.close', { sessionId }), 'agentSession.close'),
-  reveal: async (sessionId) => expectOk(await call('agentSession.reveal', { sessionId }), 'agentSession.reveal')
-})

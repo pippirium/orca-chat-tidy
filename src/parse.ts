@@ -1,6 +1,6 @@
-// The boundary: everything read from the orca CLI, the runtime, settings and storage arrives as
-// `unknown` and leaves here typed, or throws a ParseError that says what was wrong.
-import type { Chat, HiddenRecord, Live, Settings } from './types.ts'
+// The boundary: everything read from the orca CLI and the settings arrives as `unknown` and leaves
+// here typed, or throws a ParseError that says what was wrong.
+import type { Live, Settings } from './types.ts'
 
 export class ParseError extends Error {
   override name = 'ParseError'
@@ -31,6 +31,10 @@ const booleanOf = (value: unknown, what: string): boolean => {
   return value
 }
 
+/** A flag Orca leaves out when it is false. */
+const optionalBooleanOf = (value: unknown, what: string): boolean =>
+  value === undefined ? false : booleanOf(value, what)
+
 const countOf = (value: unknown, what: string): number => {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
     throw new ParseError(`${what}: expected a whole number >= 0`)
@@ -45,7 +49,7 @@ const timeOf = (value: unknown, what: string): number => {
   return value
 }
 
-/** The `result` of a `--json` CLI envelope or a runtime call, or the error it carries. */
+/** The `result` of a `--json` CLI envelope, or the error it carries. */
 export function cliResult(json: unknown, command: string): unknown {
   const envelope = fieldsOf(json, command)
   if (envelope.ok === true) return envelope.result
@@ -67,74 +71,64 @@ export function parseBots(json: unknown): Bot[] {
   })
 }
 
-const LIVE: ReadonlySet<string> = new Set(['idle', 'replying', 'needs-you'])
+export type BotChat = {
+  bot: string
+  sessionId: string
+  title: string | null
+  isHome: boolean
+  isClosed: boolean
+  lastActivityAt: number
+}
 
-const liveOf = (value: unknown): Live => (typeof value === 'string' && LIVE.has(value) ? (value as Live) : 'unknown')
-
-export type ChatRow = Omit<Chat, 'openItems' | 'closedItems' | 'isSelected'>
-
-/** `bots.chatTree { botId }` → the bot's chats without their items. Orca puts a placeholder row with
- *  an empty id in place of a missing Home Chat; it is not a chat, so it is left out. */
-export function parseChatTree(json: unknown, bot: string): ChatRow[] {
-  const command = `bots.chatTree for ${bot}`
+/** `orca bot chats --bot <bot> --json` → the bot's chats. */
+export function parseBotChats(json: unknown, bot: string): BotChat[] {
+  const command = `orca bot chats --bot ${bot}`
   const result = fieldsOf(cliResult(json, command), command)
-  return arrayOf(result.chats, `${command} chats`).flatMap((entry, index): ChatRow[] => {
+  return arrayOf(result.chats, `${command} chats`).map((entry, index): BotChat => {
     const where = `${command} chats[${index}]`
     const chat = fieldsOf(entry, where)
-    if (chat.chatId === '') return []
     if (chat.title !== null && chat.title !== undefined && typeof chat.title !== 'string') {
       throw new ParseError(`${where}.title: expected a string or null`)
     }
-    return [
-      {
-        bot,
-        sessionId: stringOf(chat.chatId, `${where}.chatId`),
-        title: typeof chat.title === 'string' ? chat.title : null,
-        origin: stringOf(chat.origin, `${where}.origin`),
-        isClosed: booleanOf(chat.closed, `${where}.closed`),
-        tabVisible: booleanOf(chat.tab, `${where}.tab`),
-        live: liveOf(chat.live),
-        runningWorkers: countOf(chat.runningTotal, `${where}.runningTotal`),
-        unread: booleanOf(chat.unread, `${where}.unread`),
-        lastActivityAt: timeOf(chat.lastActiveAt, `${where}.lastActiveAt`)
-      }
-    ]
+    return {
+      bot,
+      sessionId: stringOf(chat.id, `${where}.id`),
+      title: typeof chat.title === 'string' ? chat.title : null,
+      isHome: optionalBooleanOf(chat.home, `${where}.home`),
+      isClosed: optionalBooleanOf(chat.closed, `${where}.closed`),
+      lastActivityAt: timeOf(chat.lastActivityAt, `${where}.lastActivityAt`)
+    }
   })
 }
 
-const CHAT_TAB = 'agent-session'
+const LIVE_BY_STATE: Readonly<Record<string, Live>> = {
+  done: 'idle',
+  working: 'replying',
+  blocked: 'needs-you',
+  waiting: 'needs-you'
+}
 
-/** `session.tabs.listAll {}` → the session ids of the chats whose tab is selected. There is one
- *  snapshot per workspace, and one selected tab per tab group, so a split workspace has several.
- *  A tab group names its selected tab in `activeTabId`; Orca sets a tab's `isActive` only for the
- *  selected tab of the workspace's focused group. A chat counts when either says so. Tabs other
- *  than chats are skipped. */
-export function parseSelectedChats(json: unknown): ReadonlySet<string> {
-  const command = 'session.tabs.listAll'
+const liveOf = (state: unknown): Live => (typeof state === 'string' ? (LIVE_BY_STATE[state] ?? 'unknown') : 'unknown')
+
+export type OpenChat = { live: Live; updatedAt: number | null }
+
+/** `orca agent list --json` → the open chats by session id, with what each agent is doing. Terminal
+ *  agents, and agents that have not reported a session id yet, are left out. */
+export function parseOpenChats(json: unknown): Map<string, OpenChat> {
+  const command = 'orca agent list'
   const result = fieldsOf(cliResult(json, command), command)
-  return new Set(
-    arrayOf(result.snapshots, `${command} snapshots`).flatMap((entry, index) => {
-      const where = `${command} snapshots[${index}]`
-      const snapshot = fieldsOf(entry, where)
-      // Orca leaves `tabGroups` out of a workspace with no tabs.
-      const groups = snapshot.tabGroups === undefined ? [] : arrayOf(snapshot.tabGroups, `${where}.tabGroups`)
-      const groupSelected = new Set(
-        groups.flatMap((group, at) => {
-          const { activeTabId } = fieldsOf(group, `${where}.tabGroups[${at}]`)
-          if (activeTabId === null || activeTabId === undefined) return []
-          return [stringOf(activeTabId, `${where}.tabGroups[${at}].activeTabId`)]
-        })
-      )
-      return arrayOf(snapshot.tabs, `${where}.tabs`).flatMap((tabEntry, at) => {
-        const tab = fieldsOf(tabEntry, `${where}.tabs[${at}]`)
-        if (tab.type !== CHAT_TAB) return []
-        const id = stringOf(tab.id, `${where}.tabs[${at}].id`)
-        const sessionId = stringOf(tab.sessionId, `${where}.tabs[${at}].sessionId`)
-        const isActive = booleanOf(tab.isActive, `${where}.tabs[${at}].isActive`)
-        return isActive || groupSelected.has(id) ? [sessionId] : []
-      })
-    })
-  )
+  const open = new Map<string, OpenChat>()
+  arrayOf(result.agents, `${command} agents`).forEach((entry, index) => {
+    const where = `${command} agents[${index}]`
+    const agent = fieldsOf(entry, where)
+    if (agent.kind !== 'chat') return
+    if (agent.orcaSessionId === null || agent.orcaSessionId === undefined) return
+    const sessionId = stringOf(agent.orcaSessionId, `${where}.orcaSessionId`)
+    const updatedAt =
+      agent.updatedAt === null || agent.updatedAt === undefined ? null : timeOf(agent.updatedAt, `${where}.updatedAt`)
+    open.set(sessionId, { live: liveOf(agent.state), updatedAt })
+  })
+  return open
 }
 
 /** Every status but these keeps an item open, including one this version does not know. */
@@ -188,7 +182,6 @@ export function itemCountsByChat(items: readonly Item[]): Map<string, ItemCounts
 
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
-  dryRun: false,
   waitMinutes: 60,
   longWaitHours: 24,
   excludedBots: [],
@@ -213,23 +206,9 @@ export function parseSettings(raw: unknown): Settings {
   const fields = isFields(raw) ? raw : {}
   return {
     enabled: typeof fields.enabled === 'boolean' ? fields.enabled : DEFAULT_SETTINGS.enabled,
-    dryRun: typeof fields.dryRun === 'boolean' ? fields.dryRun : DEFAULT_SETTINGS.dryRun,
     waitMinutes: integerOr(fields.waitMinutes, DEFAULT_SETTINGS.waitMinutes, 0),
     longWaitHours: integerOr(fields.longWaitHours, DEFAULT_SETTINGS.longWaitHours, 0),
     excludedBots: typeof fields.excludedBots === 'string' ? parseBotList(fields.excludedBots) : [],
     sweepSeconds: integerOr(fields.sweepSeconds, DEFAULT_SETTINGS.sweepSeconds, MIN_SWEEP_SECONDS)
   }
-}
-
-/** The stored record → HiddenRecord. Version 0.1.0 also stored a `mark` per chat; it is dropped, so
- *  the chats 0.1.0 hid stay managed. Entries without a usable `hiddenAt` are dropped. */
-export function parseHiddenRecord(raw: unknown): HiddenRecord {
-  if (!isFields(raw)) return {}
-  return Object.fromEntries(
-    Object.entries(raw).flatMap(([sessionId, entry]) => {
-      if (!isFields(entry)) return []
-      const { hiddenAt } = entry
-      return typeof hiddenAt === 'number' && Number.isFinite(hiddenAt) ? [[sessionId, { hiddenAt }]] : []
-    })
-  )
 }

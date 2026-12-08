@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "chat-tidy",
   "name": "Chat Tidy",
-  "version": "0.3.0",
-  "description": "Hides finished bot chats from the sidebar, judged from what Orca records: not the selected tab, idle, no running worker, no open item, and quiet for long enough.",
+  "version": "0.4.0",
+  "description": "Counts the finished bot chats you can close, judged from what Orca's public CLI reports: idle, no open item, and quiet for long enough. Read-only: it never changes the sidebar.",
   "license": "Apache-2.0",
   "engines": {
     "orca": ">=1.4.284"
@@ -13,13 +13,7 @@
   "main": "src/worker.ts",
   "capabilities": [
     {
-      "kind": "storage:own"
-    },
-    {
       "kind": "settings:own"
-    },
-    {
-      "kind": "notifications:show"
     }
   ],
   "contributes": {
@@ -28,28 +22,21 @@
         "id": "status",
         "text": "Chat Tidy",
         "icon": "bot",
-        "tooltip": "Chat Tidy hides finished bot chats"
+        "tooltip": "Chat Tidy counts finished bot chats"
       }
     ],
     "settings": [
       {
         "key": "enabled",
         "title": "Enabled",
-        "description": "Sweep bot chats and hide the finished ones.",
+        "description": "Check bot chats and count the finished ones in the status bar.",
         "type": "boolean",
         "default": true
       },
       {
-        "key": "dryRun",
-        "title": "Dry run",
-        "description": "Only log what would be hidden or shown again (orca plugin logs), and show the count in the status bar. Turn off to change the sidebar.",
-        "type": "boolean",
-        "default": false
-      },
-      {
         "key": "waitMinutes",
-        "title": "Wait for a read chat with closed items (minutes)",
-        "description": "A finished chat you have read, whose items are all done or canceled, is hidden once it has been idle this long.",
+        "title": "Wait for a chat whose items are all closed (minutes)",
+        "description": "A chat whose items are all done or canceled counts as finished once it has been idle this long.",
         "type": "integer",
         "default": 60,
         "minimum": 0,
@@ -57,8 +44,8 @@
       },
       {
         "key": "longWaitHours",
-        "title": "Wait for an unread chat or one with no items (hours)",
-        "description": "A finished chat that is unread, or never had an item, is hidden once it has been idle this long.",
+        "title": "Wait for a chat with no items (hours)",
+        "description": "A chat that never had an item counts as finished once it has been idle this long.",
         "type": "integer",
         "default": 24,
         "minimum": 0,
@@ -67,7 +54,7 @@
       {
         "key": "excludedBots",
         "title": "Bots to leave alone",
-        "description": "Bot names, separated by commas. Their chats are never hidden.",
+        "description": "Bot names, separated by commas. Their chats are never counted as finished.",
         "type": "string",
         "default": "",
         "maxLength": 2000,

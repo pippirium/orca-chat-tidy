@@ -1,27 +1,39 @@
 import { assert, test } from 'orca/testing'
-import { readChats, type RunCli, type RuntimeCall, type SessionRpc } from './orca-edges.ts'
+import { readChats, type RunCli } from './orca-edges.ts'
 import { sweep } from './sweep.ts'
 
 const ok = (result: unknown): unknown => ({ id: 'local', ok: true, result })
 
+const T = 1796280818897
+
 const BOTS = ok({ bots: [{ id: 'bot-f', name: 'fable' }, { id: 'bot-o', name: 'opus' }] })
 
-const row = (chatId: string): Record<string, unknown> => ({
-  chatId,
-  title: chatId,
-  origin: 'side',
-  live: 'idle',
-  lastActiveAt: 1796280818897,
-  unread: false,
+const chatRow = (id: string, overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id,
+  title: id,
+  lastActivityAt: T,
+  home: false,
+  self: false,
   closed: false,
-  tab: true,
-  runningTotal: 0
+  ...overrides
 })
 
-const TREES: Record<string, unknown> = {
-  'bot-f': ok({ chats: [row('f1')] }),
-  'bot-o': ok({ chats: [row('o1'), row('o2'), row('o3')] })
+const CHATS: Record<string, unknown> = {
+  fable: ok({ bot: 'fable', chats: [chatRow('f-home', { home: true }), chatRow('f1')] }),
+  opus: ok({ bot: 'opus', chats: [chatRow('o1'), chatRow('o2'), chatRow('o3')] })
 }
+
+/** Every chat but o3 is open; o2's agent has reported a later turn than its chat row. */
+const AGENTS = ok({
+  agents: [
+    { orcaSessionId: 'f-home', kind: 'chat', state: 'done', updatedAt: T },
+    { orcaSessionId: 'f1', kind: 'chat', state: 'done', updatedAt: T },
+    { orcaSessionId: 'o1', kind: 'chat', state: 'working', updatedAt: T },
+    { orcaSessionId: 'o2', kind: 'chat', state: 'done', updatedAt: T + 5 },
+    { orcaSessionId: null, kind: 'terminal', state: 'done', updatedAt: T }
+  ],
+  truncated: false
+})
 
 const item = (uid: string, status: string, chatId: string) => ({ uid, status, chat: { id: chatId, kind: 'chat' } })
 
@@ -37,57 +49,41 @@ const flag = (args: readonly string[], name: string): string => {
   return index === -1 ? '' : (args[index + 1] ?? '')
 }
 
+type Answers = { chats?: Record<string, unknown>; agents?: () => Promise<unknown>; pages?: Record<string, unknown> }
+
 const fakeCli =
-  (pages: Record<string, unknown>, calls: string[]): RunCli =>
+  (calls: string[], answers: Answers = {}): RunCli =>
   async (args) => {
     calls.push(args.join(' '))
-    if (args[0] === 'bot' && args[1] === 'list') return BOTS
-    const page = pages[`${flag(args, '--bot')}|${flag(args, '--cursor')}`]
+    const command = args.slice(0, 2).join(' ')
+    if (command === 'bot list') return BOTS
+    if (command === 'agent list') return (answers.agents ?? (async () => AGENTS))()
+    if (command === 'bot chats') return (answers.chats ?? CHATS)[flag(args, '--bot')]
+    const page = (answers.pages ?? ITEM_PAGES)[`${flag(args, '--bot')}|${flag(args, '--cursor')}`]
     if (page === undefined) throw new Error(`unexpected: orca ${args.join(' ')}`)
     return page
   }
 
-/** fable's workspace has f1 selected; opus's is split in two groups, with o1 and o3 selected. */
-const TABS = ok({
-  snapshots: [
-    {
-      worktree: 'folder:fable',
-      tabs: [{ type: 'agent-session', id: 'agent-session:f1', sessionId: 'f1', isActive: true }],
-      tabGroups: [{ id: 'g-f', activeTabId: 'agent-session:f1' }]
-    },
-    {
-      worktree: 'folder:opus',
-      tabs: [
-        { type: 'agent-session', id: 'agent-session:o1', sessionId: 'o1', isActive: true },
-        { type: 'agent-session', id: 'agent-session:o2', sessionId: 'o2', isActive: false },
-        { type: 'agent-session', id: 'agent-session:o3', sessionId: 'o3', isActive: false }
-      ],
-      tabGroups: [
-        { id: 'g-o1', activeTabId: 'agent-session:o1' },
-        { id: 'g-o2', activeTabId: 'agent-session:o3' }
-      ]
-    }
-  ]
-})
-
-const runtimeWith =
-  (tabs: () => Promise<unknown>): RuntimeCall =>
-  async (method, params) => {
-    if (method === 'session.tabs.listAll') return tabs()
-    if (method !== 'bots.chatTree') throw new Error(`unexpected method ${method}`)
-    return TREES[String(params.botId)]
-  }
-
-const fakeRuntime = runtimeWith(async () => TABS)
-
-test('reads every bot’s chats with their open and closed items, following the item pages', async () => {
+test('reads every bot’s chats through the public CLI only, with open state, agent state and item counts', async () => {
   const calls: string[] = []
-  const chats = await readChats(fakeCli(ITEM_PAGES, calls), fakeRuntime)
+  const chats = await readChats(fakeCli(calls))
   assert.deepEqual(
-    chats.map(({ bot, sessionId, openItems, closedItems }) => `${bot} ${sessionId} open ${openItems} closed ${closedItems}`),
-    ['fable f1 open 0 closed 0', 'opus o1 open 1 closed 1', 'opus o2 open 0 closed 1', 'opus o3 open 0 closed 0']
+    chats.map(
+      ({ bot, sessionId, isOpen, live, openItems, closedItems }) =>
+        `${bot} ${sessionId} ${isOpen ? 'open' : 'not-open'} ${live} open ${openItems} closed ${closedItems}`
+    ),
+    [
+      'fable f-home open idle open 0 closed 0',
+      'fable f1 open idle open 0 closed 0',
+      'opus o1 open replying open 1 closed 1',
+      'opus o2 open idle open 0 closed 1',
+      'opus o3 not-open unknown open 0 closed 0'
+    ]
   )
   assert.deepEqual(calls.sort(), [
+    'agent list --json',
+    'bot chats --bot fable --json',
+    'bot chats --bot opus --json',
     'bot item list --bot fable --all --limit 100 --json',
     'bot item list --bot opus --all --limit 100 --cursor c1 --json',
     'bot item list --bot opus --all --limit 100 --json',
@@ -95,58 +91,44 @@ test('reads every bot’s chats with their open and closed items, following the 
   ])
 })
 
-test('fails the whole read when bots.chatTree cannot be read', async () => {
-  const failing: RuntimeCall = async (_method, params) => {
-    if (params.botId === 'bot-o') throw new Error('connect ECONNREFUSED')
-    return TREES[String(params.botId)]
-  }
-  await assert.rejects(readChats(fakeCli(ITEM_PAGES, []), failing), /ECONNREFUSED/)
-  const refused: RuntimeCall = async () => ({ ok: false, error: { code: 'method_not_found', message: 'bots.chatTree' } })
-  await assert.rejects(readChats(fakeCli(ITEM_PAGES, []), refused), /method_not_found/)
+test('takes the later of the chat’s and the agent’s last activity', async () => {
+  const chats = await readChats(fakeCli([]))
+  assert.deepEqual(
+    chats.map(({ sessionId, lastActivityAt }) => [sessionId, lastActivityAt - T]),
+    [
+      ['f-home', 0],
+      ['f1', 0],
+      ['o1', 0],
+      ['o2', 5],
+      ['o3', 0]
+    ]
+  )
+})
+
+test('fails the whole read when a bot’s chats cannot be read', async () => {
+  const refused = { ...CHATS, opus: { ok: false, error: { code: 'bot_not_found', message: 'opus' } } }
+  await assert.rejects(readChats(fakeCli([], { chats: refused })), /bot_not_found/)
 })
 
 test('fails the whole read when the items read do not add up to Orca’s count', async () => {
   const skipped = { ...ITEM_PAGES, 'opus|c1': ok({ items: [], counts: { waiting: 1, done: 2 }, nextCursor: null }) }
-  await assert.rejects(readChats(fakeCli(skipped, []), fakeRuntime), /read 2 items but Orca counts 3/)
+  await assert.rejects(readChats(fakeCli([], { pages: skipped })), /read 2 items but Orca counts 3/)
 })
 
-test('marks the chats whose tab is selected, one per tab group', async () => {
-  const chats = await readChats(fakeCli(ITEM_PAGES, []), fakeRuntime)
-  assert.deepEqual(
-    chats.filter(({ isSelected }) => isSelected).map(({ sessionId }) => sessionId),
-    ['f1', 'o1', 'o3']
-  )
-})
-
-test('a failed or malformed tab read changes nothing in a sweep that would otherwise hide every chat', async () => {
-  const settings = { enabled: true, dryRun: false, waitMinutes: 0, longWaitHours: 0, excludedBots: [], sweepSeconds: 120 }
-  const runSweep = async (tabs: () => Promise<unknown>) => {
-    const calls: string[] = []
-    const saved: unknown[] = []
-    const rpc: SessionRpc = {
-      close: async (sessionId) => void calls.push(`close ${sessionId}`),
-      reveal: async (sessionId) => void calls.push(`reveal ${sessionId}`)
-    }
-    const result = await sweep(settings, 'apply', {
-      readChats: () => readChats(fakeCli(ITEM_PAGES, []), runtimeWith(tabs)),
-      loadHidden: async () => ({}),
-      saveHidden: async (hidden) => void saved.push(hidden),
-      rpc,
-      now: () => 1796280818897 + 1
-    })
-    return { kind: result.kind, calls, saved }
+test('a failed or malformed agent list makes the sweep a failed read, never a judgement', async () => {
+  const settings = { enabled: true, waitMinutes: 0, longWaitHours: 0, excludedBots: [], sweepSeconds: 120 }
+  const runSweep = async (agents?: () => Promise<unknown>) => {
+    const result = await sweep(settings, { readChats: () => readChats(fakeCli([], agents ? { agents } : {})), now: () => T + 10 })
+    return result.kind === 'reviewed'
+      ? result.verdicts.filter(({ kind }) => kind === 'finished').map(({ sessionId }) => sessionId)
+      : result.kind
   }
-  const noTabs = ok({ snapshots: [] })
-  assert.deepEqual(await runSweep(async () => noTabs), {
-    kind: 'swept',
-    calls: ['close f1', 'close o2', 'close o3'],
-    saved: [{ f1: { hiddenAt: 1796280818898 }, o2: { hiddenAt: 1796280818898 }, o3: { hiddenAt: 1796280818898 } }]
-  })
+  assert.deepEqual(await runSweep(), ['f1', 'o2'])
   const failures: (() => Promise<unknown>)[] = [
     async () => Promise.reject(new Error('connect ECONNREFUSED')),
-    async () => ({ ok: false, error: { code: 'method_not_found', message: 'session.tabs.listAll' } }),
-    async () => ok({ snapshots: 'none' }),
-    async () => ok({ snapshots: [{ worktree: 'folder:fable', tabs: [{ type: 'agent-session', id: 'x', sessionId: 'f1' }], tabGroups: [] }] })
+    async () => ({ ok: false, error: { code: 'runtime_unavailable', message: 'Orca is not running' } }),
+    async () => ok({ agents: 'none' }),
+    async () => ok({ agents: [{ orcaSessionId: '', kind: 'chat', state: 'done' }] })
   ]
-  for (const tabs of failures) assert.deepEqual(await runSweep(tabs), { kind: 'read-failed', calls: [], saved: [] })
+  for (const agents of failures) assert.equal(await runSweep(agents), 'read-failed')
 })
